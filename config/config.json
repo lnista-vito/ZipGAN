@@ -1,0 +1,47 @@
+{
+  "comment": "ZipGAN Configuration File",
+  
+  "dns_dir": "/hpcwork/itv/Ludovico/SharedData/Boxes3D_Files/ReL_90/Delta4/Box/Boxes16_Forder/DNS/stage_reduced_1/",
+  "les_dir": "/hpcwork/itv/Ludovico/SharedData/Boxes3D_Files/ReL_90/Delta4/Box/Boxes16_Forder/LES/stage_reduced_1/",
+  "valid_dns_dir": "/hpcwork/itv/Ludovico/SharedData/Boxes3D_Files/ReL_90/Delta4/Box/Boxes16_Forder/DNS/VALID/",
+  "valid_les_dir": "/hpcwork/itv/Ludovico/SharedData/Boxes3D_Files/ReL_90/Delta4/Box/Boxes16_Forder/LES/VALID/",
+  
+  "prefix": "Boxes_",
+  "valid_prefix": "Boxes16_",
+  "vars_h5": ["u", "v", "w"],
+  "dns_dataset": "R0",
+  "delta": 4,
+  
+  "weights_dir": "weights/",
+  "losses_dir": "losses/",
+  
+  "normalization": "velocity_components",
+  
+  "num_filters": 64,
+  "channels": 3,
+  "upfactor": 4,
+  
+  "batch_size": 4,
+  "num_boxes": 100,
+  "random_transform": false,
+  
+  "pretrain_steps": 100000,
+  "gan_steps": 100000,
+  "evaluate_every": 500,
+  "save_best_only": false,
+  
+  "learning_rate": 0.0001,
+  "gen_lr": 1e-5,
+  "disc_lr": 1e-4,
+  
+  "loss_type": "mae",           // mae (L1) or mse (L2) for training  
+  "eval_loss_type": "mae",      // for evaluation metrics
+  
+  "physics_active": false,
+  "pixel_loss_weight": 5.0,
+  "grad_pixel_loss_weight": 0.1,
+  "ragan_loss_weight": 1e-5,
+  "continuity_loss_weight": 0.01,
+  
+  "pretrained_generator": null
+}

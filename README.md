@@ -1,93 +1,219 @@
-# DataCompression SRGAN
+# ZipGAN - GAN-based Data Compression for DNS Turbulence Data
 
+## Overview
 
+ZipGAN is a deep learning framework for **compressing and decompressing** 3D Direct Numerical Simulation (DNS) datasets of turbulent flows. It uses a Super-Resolution GAN to reconstruct full-resolution DNS fields from compressed (filtered + downsampled) representations, achieving compression ratios of up to **512x** while preserving fine-scale turbulence features.
 
-## Getting started
+**Key Concept:**
+- **Encoding (Compression)**: Filter and downsample original DNS → small compressed file
+- **Decoding (Decompression)**: ZipGAN reconstructs the full DNS from the compressed file
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+The architecture is based on TSRGAN with:
+- **Generator (Decoder)**: Uses Residual-in-Residual Dense Blocks (RRDB) for reconstruction
+- **Discriminator**: PatchGAN-style discriminator for adversarial training (ensures realistic small-scale features)
+- **Physics-Informed Losses**: Continuity constraint (div(u) = 0) for incompressible flows
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+**Reference:** [Nista et al., arXiv:2412.14150](https://arxiv.org/abs/2412.14150)
 
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
-
+## Project Structure
 ```
-cd existing_repo
-git remote add origin https://git.rwth-aachen.de/nista.ludovico/DataCompression_SRGAN.git
-git branch -M main
-git push -uf origin main
+zipgan/
+├── config/
+│   └── config.json          # Training configuration
+├── src/
+│   ├── __init__.py          # Package exports
+│   ├── train.py             # Main training script
+│   ├── models/
+│   │   ├── __init__.py
+│   │   ├── generator.py     # TSRGAN Generator (RRDB-based)
+│   │   └── discriminator.py # PatchGAN Discriminator
+│   ├── data/
+│   │   ├── __init__.py
+│   │   ├── dataloader.py    # HDF5 data loading (Flow class)
+│   │   └── normalization.py # Velocity normalization
+│   ├── training/
+│   │   ├── __init__.py
+│   │   └── trainer.py       # Training loops (Trainer, TsrganTrainer)
+│   └── utils/
+│       ├── __init__.py
+│       ├── transforms.py    # Normalization transforms
+│       ├── metrics.py       # PSNR, SSIM evaluation
+│       ├── lr_schedulers.py # Learning rate schedulers
+│       └── gradients.py     # Gradient/strain-rate computation
+├── scripts/
+│   ├── train.sh             # Single GPU SLURM job
+│   └── train_multi_gpu.sh   # Multi-GPU SLURM job
+├── examples/
+├── weights/                 # Saved model weights
+├── losses/                  # Training loss logs
+└── README.md
 ```
 
-## Integrate with your tools
+---
 
-- [ ] [Set up project integrations](https://git.rwth-aachen.de/nista.ludovico/DataCompression_SRGAN/-/settings/integrations)
+## HPC Python Environment Setup (TensorFlow + Horovod)
 
-## Collaborate with your team
+If you are running on an HPC cluster (e.g., RWTH), use the following steps to set up a Python environment with TensorFlow and Horovod:
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+1. Load required modules:
+   ```bash
+   module purge
+   module load GCCcore/12.3.0
+   module load Python/3.11.3
+   module load GCC/12.3.0
+   module load OpenMPI/4.1.5
+   module load CUDA/12.3.0
+   module load NCCL/2.20.5-CUDA-12.3.0
+   module load cuDNN/8.9.7.29-CUDA-12.3.0
+   ```
 
-## Test and Deploy
+2. Create and activate a virtual environment:
+   ```bash
+   python3 -m venv ~/py_env/tf_hvd_env
+   source ~/py_env/tf_hvd_env/bin/activate
+   pip install --upgrade pip
+   ```
 
-Use the built-in continuous integration in GitLab.
+3. Install TensorFlow and Horovod:
+   ```bash
+   pip install "tensorflow[and-cuda]==2.17.0"
+   
+   CC=mpicc CXX=mpicxx \
+   HOROVOD_WITH_TENSORFLOW=1 \
+   HOROVOD_WITH_MPI=1 \
+   HOROVOD_WITHOUT_PYTORCH=1 \
+   HOROVOD_WITH_GLOO=1 \
+   HOROVOD_WITHOUT_MXNET=1 \
+   HOROVOD_GPU=CUDA \
+   HOROVOD_GPU_OPERATIONS=NCCL \
+   HOROVOD_NCCL_HOME=$EBROOTNCCL \
+   HOROVOD_CUDA_HOME=$EBROOTCUDA \
+   HOROVOD_NCCL_INCLUDE=$EBROOTNCCL/include \
+   HOROVOD_NCCL_LIB=$EBROOTNCCL/lib \
+   HOROVOD_NCCL_LINK=SHARED \
+   pip install --no-cache-dir --no-build-isolation horovod
+   
+   pip install scipy pandas natsort matplotlib scikit-learn h5py
+   ```
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+4. (Optional) Set XLA flags for CUDA:
+   ```bash
+   export XLA_FLAGS=--xla_gpu_cuda_data_dir=/cvmfs/software.hpc.rwth.de/Linux/RH9/x86_64/intel/sapphirerapids/software/CUDA/12.3.0/
+   ```
+   > **Note**: Set the path to match your loaded CUDA version. Do not use double slashes or trailing single quotes.
 
-***
+5. Test your environment:
+   ```bash
+   python -c "import tensorflow as tf; import horovod; import horovod.tensorflow as hvd; hvd.init(); print('TF:', tf.__version__, 'Horovod:', horovod.__version__)"
+   ```
 
-# Editing this README
+---
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+## Configuration
 
-## Suggestions for a good README
+Edit `config/config.json` to configure:
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+```json
+{
+  "dns_dir": "/path/to/DNS/data/",
+  "les_dir": "/path/to/LES/data/",
+  "valid_dns_dir": "/path/to/validation/DNS/",
+  "valid_les_dir": "/path/to/validation/LES/",
+  
+  "vars_h5": ["u", "v", "w"],
+  "delta": 4,
+  "batch_size": 4,
+  
+  "pretrain_steps": 100000,
+  "learning_rate": 0.0001,
+  
+  "physics_active": false,
+  "pixel_loss_weight": 5.0
+}
+```
 
 ## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+### Training
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+**Single GPU:**
+```bash
+cd /path/to/zipgan
+source ~/py_env/tf_hvd_env/bin/activate
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+# Pre-train generator only
+mpirun -np 1 python -m src.train --config config/config.json --mode pretrain
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+# GAN training
+mpirun -np 1 python -m src.train --config config/config.json --mode gan
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+# Full training (pretrain + GAN)
+mpirun -np 1 python -m src.train --config config/config.json --mode full
+```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+**Multi-GPU (SLURM):**
+```bash
+sbatch scripts/train_multi_gpu.sh
+```
+
+### Python API
+
+```python
+from src.models import generator_tsrgan3D, discriminator_tsrgan3D
+from src.data import Flow, load_or_compute_norm
+from src.training import TsrganGeneratorTrainer
+
+# Create models
+generator = generator_tsrgan3D(num_filters=64, channels=3)
+discriminator = discriminator_tsrgan3D(num_filters=64, channels=3)
+
+# Load data
+flow = Flow(
+    dns_dir="/path/to/DNS/",
+    les_dir="/path/to/LES/",
+    prefix="Boxes_",
+    vars_h5=["u", "v", "w"],
+    Delta=4
+)
+train_ds = flow.make_dataset(batch_size=4)
+
+# Load normalization
+norm_list = load_or_compute_norm(dns_dataset='R0', vars_h5=["u", "v", "w"])
+
+# Train
+trainer = TsrganGeneratorTrainer(
+    model=generator,
+    loss=tf.keras.losses.MeanAbsoluteError(),
+    optimizer=tf.keras.optimizers.Adam(0.0001),
+    checkpoint_dir='ckpt/',
+    losses_dir='losses/'
+)
+trainer.train(train_ds, valid_ds, norm_list, steps=100000, evaluate_every=500)
+```
+
+## Features
+
+- **Distributed Training**: Horovod-based multi-GPU training
+- **Mixed Precision**: FP16 training for faster computation
+- **Physics-Informed**: Optional continuity loss for divergence-free fields
+- **Flexible Data Loading**: HDF5 support for LES/DNS paired data
+- **Multiple Normalizations**: Velocity components, magnitude, or variance
+
+## Loss Functions
+
+1. **Pixel Loss**: L1 (MAE) or L2 (MSE) between SR and HR
+2. **Gradient Pixel Loss**: Loss on spatial gradients
+3. **RaGAN Loss**: Relativistic adversarial loss
+4. **Continuity Loss**: Divergence-free constraint (incompressible flow)
+
+## References
+
+- ESRGAN: Enhanced Super-Resolution Generative Adversarial Networks
+- TSRGAN: Turbulence Super-Resolution using GANs
+- Horovod: Distributed deep learning training
+
+## Contribution
+Contributions are welcome! Please submit a pull request or open an issue for any enhancements or bug fixes.
 
 ## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+This project is licensed under the MIT License. See the LICENSE file for details.

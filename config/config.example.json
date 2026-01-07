@@ -1,0 +1,63 @@
+{
+  "_comment": "ZipGAN Configuration - Data Compression/Decompression for DNS",
+  "_reference": "https://arxiv.org/abs/2412.14150",
+  
+  "_section_data": "=== DATA PATHS (phi_orig = original DNS, phi_enc = compressed) ===",
+  "dns_dir": "/path/to/original/DNS/training/",
+  "les_dir": "/path/to/compressed/training/",
+  "valid_dns_dir": "/path/to/original/DNS/validation/",
+  "valid_les_dir": "/path/to/compressed/validation/",
+  
+  "_section_data_format": "=== DATA FORMAT ===",
+  "_delta_note": "delta = downsampling factor. Compression ratio = delta^3 (e.g., delta=8 -> 512x)",
+  "prefix": "Boxes_",
+  "valid_prefix": "Boxes16_",
+  "vars_h5": ["u", "v", "w"],
+  "dns_dataset": "R0",
+  "delta": 4,
+  
+  "_section_output": "=== OUTPUT DIRECTORIES ===",
+  "weights_dir": "weights/",
+  "losses_dir": "losses/",
+  
+  "_section_normalization": "=== NORMALIZATION ===",
+  "_norm_options": "Options: 'velocity_components' | 'velocity_magnitude' | 'variance'",
+  "normalization": "velocity_components",
+  
+  "_section_model": "=== MODEL ARCHITECTURE ===",
+  "num_filters": 64,
+  "channels": 3,
+  "upfactor": 4,
+  
+  "_section_training": "=== TRAINING SETTINGS ===",
+  "batch_size": 4,
+  "num_boxes": 100,
+  "random_transform": false,
+  
+  "pretrain_steps": 100000,
+  "gan_steps": 100000,
+  "evaluate_every": 500,
+  "save_best_only": false,
+  
+  "_section_optimizer": "=== LEARNING RATES ===",
+  "learning_rate": 0.0001,
+  "gen_lr": 1e-5,
+  "disc_lr": 1e-4,
+  
+  "_section_loss": "=== LOSS FUNCTIONS ===",
+  "_loss_options": "Options: 'mae' (L1) | 'mse' (L2)",
+  "loss_type": "mae",
+  "eval_loss_type": "mae",
+  
+  "_section_physics": "=== PHYSICS-INFORMED LOSSES ===",
+  "_physics_note": "Set physics_active=true to enforce continuity (div(u)=0)",
+  "physics_active": false,
+  "pixel_loss_weight": 5.0,
+  "grad_pixel_loss_weight": 0.1,
+  "ragan_loss_weight": 1e-5,
+  "continuity_loss_weight": 0.01,
+  
+  "_section_pretrained": "=== PRETRAINED WEIGHTS ===",
+  "_pretrained_note": "Path to pretrained generator weights, or null to train from scratch",
+  "pretrained_generator": null
+}
