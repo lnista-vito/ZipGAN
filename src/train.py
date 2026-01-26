@@ -102,7 +102,7 @@ def train_pretrain(config, train_ds, valid_ds, norm_list):
     
     # Save final weights
     if hvd.rank() == 0:
-        trainer.model.save_weights(config.get('weights_dir', 'weights/') + 'pre_generator_final.h5')
+        trainer.model.save_weights(config.get('weights_dir', 'weights/') + 'pre_generator_final.weights.h5')
         print('------> PRE-TRAINING COMPLETE')
     
     return trainer.model
@@ -159,8 +159,8 @@ def train_gan(config, generator, train_ds, norm_list):
     # Save final weights
     if hvd.rank() == 0:
         weights_dir = config.get('weights_dir', 'weights/')
-        trainer.generator.save_weights(weights_dir + 'gan_generator_final.h5')
-        trainer.discriminator.save_weights(weights_dir + 'gan_discriminator_final.h5')
+        trainer.generator.save_weights(weights_dir + 'gan_generator_final.weights.h5')
+        trainer.discriminator.save_weights(weights_dir + 'gan_discriminator_final.weights.h5')
         print('------> GAN TRAINING COMPLETE')
 
 
@@ -190,6 +190,8 @@ def main():
     # Load normalization
     norm_list = load_or_compute_norm(
         dns_dataset=config.get('dns_dataset', 'R0'),
+        dns_dir=config.get('dns_dir'),
+        prefix=config.get('prefix', 'Boxes_'),
         vars_h5=config.get('vars_h5', ['u', 'v', 'w']),
         norm=config.get('normalization', 'velocity_components')
     )

@@ -49,23 +49,32 @@ def vars_to_dataset_names(var_list):
         tuple: (list of unique HDF5 paths, number of channels)
     """
     _real_vars = []
-    if "p" in var_list:
-        _real_vars.append("/ps/ps_01")
-    if "u" in var_list:
-        _real_vars.append("/flow/u")
-    if "v" in var_list:
-        _real_vars.append("/flow/v")
-    if "w" in var_list:
-        _real_vars.append("/flow/w")
-    if "vel" in var_list:
-        _real_vars.append("/flow/u")
-        _real_vars.append("/flow/v")
-        _real_vars.append("/flow/w")
+    var_mapping = {
+        "u": "/flow/U",
+        "v": "/flow/V",
+        "w": "/flow/W",
+        "p": "/ps/ps_01",
+        "T": "/T",
+        "RHO": "/RHO",
+        "OH": "/OH",
+        "H2": "/H2",
+        "H2O": "/H2O",
+    }
+    
+    for v in var_list:
+        if v in var_mapping:
+            _real_vars.append(var_mapping[v])
+        elif v == "vel":
+            # Special case: 'vel' means all velocity components
+            _real_vars.extend(["/flow/U", "/flow/V", "/flow/W"])
+        else:
+            raise ValueError(f"Unknown variable: {v}")
+            
     _real_vars = list(set(_real_vars))
     return _real_vars, len(_real_vars)
 
 
-def compute_normalization(dns_dir, vars_h5, normalization, factor=1.0):
+def compute_normalization(dns_dir, vars_h5, normalization, factor=1.0, prefix=None):
     """
     Compute normalization values from DNS data.
     
@@ -74,6 +83,7 @@ def compute_normalization(dns_dir, vars_h5, normalization, factor=1.0):
         vars_h5: List of HDF5 variable paths
         normalization: Type of normalization ('velocity_components', 'variance', 'velocity_magnitude')
         factor: Scaling factor for variance normalization
+        prefix: File prefix to match (e.g., 'Boxes_', 'output'). If None, matches any .h5 file.
         
     Returns:
         list: Normalization parameters [type, value1, value2, ...]
@@ -81,10 +91,16 @@ def compute_normalization(dns_dir, vars_h5, normalization, factor=1.0):
     # Get list of valid DNS files
     _dns_file_list = []
     for f in os.listdir(dns_dir):
-        if (os.path.isfile(dns_dir + f) and 
-            f.startswith('output') and 
-            f.endswith('.h5') and 
-            "box" not in f.lower()):
+        is_valid = os.path.isfile(dns_dir + f) and f.endswith('.h5')
+        
+        # Apply prefix filter if specified
+        if prefix is not None:
+            is_valid = is_valid and f.startswith(prefix)
+        else:
+            # Default behavior: look for 'output' files, exclude 'box' files
+            is_valid = is_valid and f.startswith('output') and "box" not in f.lower()
+            
+        if is_valid:
             _dns_file_list.append(dns_dir + f)
             
     # Filter files that have all required datasets
@@ -244,12 +260,14 @@ def _compute_velocity_magnitude_norm(dns_file_list, vars_h5, ds_shape, normaliza
     return [normalization, max_vel_mag, min_vel_mag]
 
 
-def load_or_compute_norm(dns_dataset, vars_h5=["vel"], norm="velocity_components"):
+def load_or_compute_norm(dns_dataset=None, dns_dir=None, prefix=None, vars_h5=["vel"], norm="velocity_components"):
     """
     Load existing normalization values or compute new ones.
     
     Args:
-        dns_dataset: Dataset identifier ('R0' or 'R4')
+        dns_dataset: Dataset identifier ('R0' or 'R4') - deprecated, use dns_dir instead
+        dns_dir: Directory containing DNS files for normalization computation
+        prefix: File prefix to match (e.g., 'Boxes_', 'output')
         vars_h5: List of variables to normalize
         norm: Normalization type
         
@@ -279,16 +297,17 @@ def load_or_compute_norm(dns_dataset, vars_h5=["vel"], norm="velocity_components
         if channels != 3:
             raise NotImplementedError("Currently only velocity (3 channels) is supported!")
             
-        dataset_dirs = {
-            'R0': '/hpcwork/itv/AI_tg/GaudingR0/R0/',
-            'R4': '/hpcwork/itv/AI_tg/DNS_Isotropic/R4/'
-        }
+        # Use provided dns_dir or fall back to hardcoded paths
+        if dns_dir is None:
+            dataset_dirs = {
+                'R0': '/hpcwork/itv/AI_tg/GaudingR0/R0/',
+                'R4': '/hpcwork/itv/AI_tg/DNS_Isotropic/R4/'
+            }
+            if dns_dataset not in dataset_dirs:
+                raise ValueError("Either dns_dir must be provided or dns_dataset must be R0 or R4!")
+            dns_dir = dataset_dirs[dns_dataset]
         
-        if dns_dataset not in dataset_dirs:
-            raise NotImplementedError("DNS dataset must be R0 or R4!")
-            
-        dns_dir = dataset_dirs[dns_dataset]
-        norm_list = compute_normalization(dns_dir, real_vars, normalization=norm)
+        norm_list = compute_normalization(dns_dir, real_vars, normalization=norm, prefix=prefix)
         
         with open('NormalizationValues.txt', 'w+') as norm_f:
             for norm_entry in norm_list:

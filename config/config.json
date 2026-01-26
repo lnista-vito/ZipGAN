@@ -22,7 +22,7 @@
   "upfactor": 4,
   
   "batch_size": 4,
-  "num_boxes": 100,
+  "num_boxes": 5,
   "random_transform": false,
   
   "pretrain_steps": 100000,
@@ -34,8 +34,8 @@
   "gen_lr": 1e-5,
   "disc_lr": 1e-4,
   
-  "loss_type": "mae",           // mae (L1) or mse (L2) for training  
-  "eval_loss_type": "mae",      // for evaluation metrics
+  "loss_type": "mae",
+  "eval_loss_type": "mae",
   
   "physics_active": false,
   "pixel_loss_weight": 5.0,

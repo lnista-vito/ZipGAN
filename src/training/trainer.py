@@ -178,7 +178,7 @@ class Trainer:
                 if hvd.rank() == 0:
                     ckpt.psnr = psnr_value
                     self.checkpoint.model.save_weights(
-                        f'weights/pre_generator_step_{step:.1f}.h5'
+                        f'weights/pre_generator_step_{step:.1f}.weights.h5'
                     )
                     ckpt_mgr.save()
 
@@ -211,24 +211,24 @@ class Trainer:
             losses['pixel'] = 1.0 * self.loss(hr, sr)
             total_loss = tf.add_n([l for l in losses.values()])
 
-            scaled_total_loss = self.optimizer.get_scaled_loss(total_loss)
-
-        # Distributed gradient computation
-        tape = hvd.DistributedGradientTape(tape)
-
-        scaled_gradients = tape.gradient(
-            scaled_total_loss, 
+        # Compute gradients
+        gradients = tape.gradient(
+            total_loss, 
             self.checkpoint.model.trainable_variables
         )
-        gradients = self.optimizer.get_unscaled_gradients(scaled_gradients)
+        
+        # Average gradients across workers (Horovod distributed training)
+        gradients = [hvd.allreduce(g, average=True) if g is not None else None for g in gradients]
 
         self.checkpoint.optimizer.apply_gradients(
             zip(gradients, self.checkpoint.model.trainable_variables)
         )
 
-        # Broadcast variables on first batch
-        if first_batch:
-            hvd.broadcast_variables(self.checkpoint.model.variables, root_rank=0)
+        # Broadcast variables on first batch (only for multi-GPU training)
+        if first_batch and hvd.size() > 1:
+            hvd.broadcast_variables(self.checkpoint.model.trainable_variables, root_rank=0)
+            hvd.broadcast_variables(self.checkpoint.model.non_trainable_variables, root_rank=0)
+            hvd.broadcast_variables(self.checkpoint.optimizer.variables(), root_rank=0)
 
         return total_loss
 
@@ -408,10 +408,10 @@ class TsrganTrainer:
                     if hvd.rank() == 0:
                         ckpt_mgr.save()
                         self.checkpoint.generator.save_weights(
-                            f'weights/gan_generator_step_{step:.1f}.h5'
+                            f'weights/gan_generator_step_{step:.1f}.weights.h5'
                         )
                         self.checkpoint.discriminator.save_weights(
-                            f'weights/gan_discriminator_step_{step:.1f}.h5'
+                            f'weights/gan_discriminator_step_{step:.1f}.weights.h5'
                         )
 
                     self.now = time.perf_counter()
@@ -436,10 +436,10 @@ class TsrganTrainer:
                     if hvd.rank() == 0:
                         ckpt_mgr.save()
                         self.checkpoint.generator.save_weights(
-                            f'weights/gan_generator_step_{step:.1f}.h5'
+                            f'weights/gan_generator_step_{step:.1f}.weights.h5'
                         )
                         self.checkpoint.discriminator.save_weights(
-                            f'weights/gan_discriminator_step_{step:.1f}.h5'
+                            f'weights/gan_discriminator_step_{step:.1f}.weights.h5'
                         )
 
                     self.now = time.perf_counter()
@@ -475,26 +475,20 @@ class TsrganTrainer:
             total_loss_G = tf.add_n([l for l in losses_G.values()])
             total_loss_D = tf.add_n([l for l in losses_D.values()])
 
-            scaled_total_loss_G = self.generator_optimizer.get_scaled_loss(total_loss_G)
-            scaled_total_loss_D = self.discriminator_optimizer.get_scaled_loss(total_loss_D)
-
-        # Distributed gradients
-        gen_tape = hvd.DistributedGradientTape(gen_tape)
-        disc_tape = hvd.DistributedGradientTape(disc_tape)
-
-        scaled_gradients_of_generator = gen_tape.gradient(
-            scaled_total_loss_G, self.checkpoint.generator.trainable_variables
-        )
-        gradients_of_generator = self.generator_optimizer.get_unscaled_gradients(
-            scaled_gradients_of_generator
+        # Compute gradients
+        gradients_of_generator = gen_tape.gradient(
+            total_loss_G, self.checkpoint.generator.trainable_variables
         )
         
-        scaled_gradients_of_discriminator = disc_tape.gradient(
-            scaled_total_loss_D, self.checkpoint.discriminator.trainable_variables
+        gradients_of_discriminator = disc_tape.gradient(
+            total_loss_D, self.checkpoint.discriminator.trainable_variables
         )
-        gradients_of_discriminator = self.discriminator_optimizer.get_unscaled_gradients(
-            scaled_gradients_of_discriminator
-        )
+        
+        # Average gradients across workers (Horovod distributed training)
+        gradients_of_generator = [hvd.allreduce(g, average=True) if g is not None else None 
+                                  for g in gradients_of_generator]
+        gradients_of_discriminator = [hvd.allreduce(g, average=True) if g is not None else None 
+                                      for g in gradients_of_discriminator]
 
         # Apply gradients
         self.checkpoint.generator_optimizer.apply_gradients(
@@ -504,9 +498,13 @@ class TsrganTrainer:
             zip(gradients_of_discriminator, self.checkpoint.discriminator.trainable_variables)
         )
 
-        if first_batch:
-            hvd.broadcast_variables(self.checkpoint.generator.variables, root_rank=0)
-            hvd.broadcast_variables(self.checkpoint.discriminator.variables, root_rank=0)
+        if first_batch and hvd.size() > 1:
+            hvd.broadcast_variables(self.checkpoint.generator.trainable_variables, root_rank=0)
+            hvd.broadcast_variables(self.checkpoint.generator.non_trainable_variables, root_rank=0)
+            hvd.broadcast_variables(self.checkpoint.discriminator.trainable_variables, root_rank=0)
+            hvd.broadcast_variables(self.checkpoint.discriminator.non_trainable_variables, root_rank=0)
+            hvd.broadcast_variables(self.checkpoint.generator_optimizer.variables(), root_rank=0)
+            hvd.broadcast_variables(self.checkpoint.discriminator_optimizer.variables(), root_rank=0)
 
         return total_loss_G, total_loss_D, pixel, pixel_gradient, ragan, continuity
 
@@ -538,25 +536,20 @@ class TsrganTrainer:
             total_loss_G = tf.add_n([l for l in losses_G.values()])
             total_loss_D = tf.add_n([l for l in losses_D.values()])
 
-            scaled_total_loss_G = self.generator_optimizer.get_scaled_loss(total_loss_G)
-            scaled_total_loss_D = self.discriminator_optimizer.get_scaled_loss(total_loss_D)
-
-        gen_tape = hvd.DistributedGradientTape(gen_tape)
-        disc_tape = hvd.DistributedGradientTape(disc_tape)
-
-        scaled_gradients_of_generator = gen_tape.gradient(
-            scaled_total_loss_G, self.checkpoint.generator.trainable_variables
-        )
-        gradients_of_generator = self.generator_optimizer.get_unscaled_gradients(
-            scaled_gradients_of_generator
+        # Compute gradients
+        gradients_of_generator = gen_tape.gradient(
+            total_loss_G, self.checkpoint.generator.trainable_variables
         )
         
-        scaled_gradients_of_discriminator = disc_tape.gradient(
-            scaled_total_loss_D, self.checkpoint.discriminator.trainable_variables
+        gradients_of_discriminator = disc_tape.gradient(
+            total_loss_D, self.checkpoint.discriminator.trainable_variables
         )
-        gradients_of_discriminator = self.discriminator_optimizer.get_unscaled_gradients(
-            scaled_gradients_of_discriminator
-        )
+        
+        # Average gradients across workers (Horovod distributed training)
+        gradients_of_generator = [hvd.allreduce(g, average=True) if g is not None else None 
+                                  for g in gradients_of_generator]
+        gradients_of_discriminator = [hvd.allreduce(g, average=True) if g is not None else None 
+                                      for g in gradients_of_discriminator]
 
         self.checkpoint.generator_optimizer.apply_gradients(
             zip(gradients_of_generator, self.checkpoint.generator.trainable_variables)
@@ -565,9 +558,11 @@ class TsrganTrainer:
             zip(gradients_of_discriminator, self.checkpoint.discriminator.trainable_variables)
         )
 
-        if first_batch:
-            hvd.broadcast_variables(self.checkpoint.generator.variables, root_rank=0)
-            hvd.broadcast_variables(self.checkpoint.discriminator.variables, root_rank=0)
+        if first_batch and hvd.size() > 1:
+            hvd.broadcast_variables(self.checkpoint.generator.trainable_variables, root_rank=0)
+            hvd.broadcast_variables(self.checkpoint.generator.non_trainable_variables, root_rank=0)
+            hvd.broadcast_variables(self.checkpoint.discriminator.trainable_variables, root_rank=0)
+            hvd.broadcast_variables(self.checkpoint.discriminator.non_trainable_variables, root_rank=0)
             hvd.broadcast_variables(self.checkpoint.generator_optimizer.variables(), root_rank=0)
             hvd.broadcast_variables(self.checkpoint.discriminator_optimizer.variables(), root_rank=0)
 
