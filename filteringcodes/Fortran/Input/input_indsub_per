@@ -1,0 +1,28 @@
+Input file type: h5
+Output file type: h5
+Folder for output files: /hpcwork/itv/Ludovico/HiWi/Paul/Filtered/Box/Delta8/
+Name of file including filenames: filenames.txt
+Name of file including variable names: var_names.txt
+Extension: .false.
+Outputname extension:
+Geometry file: .false.
+Mesh size for non-dimensional geometry: 0.000070
+Name of geometry file: geometry.txt
+Geometry variable:  /geometry
+Filtering function: Box
+Gaussian coefficient: 1.0
+Filter size in each direction: 4 4 4
+Cutt-off radius(Delta): 0.00056
+Number of blocks in each direction: 6 8 2
+Getting domain size using: index
+Subdomain: .true.
+Xmin: 1
+Xmax: 256
+Ymin: 1
+Ymax: 256
+Zmin: 1
+Zmax: 256
+Periodic boundary: .true.
+Periodic directions: z
+
+

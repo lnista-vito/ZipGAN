@@ -1,0 +1,38 @@
+# Directories
+HOMEDIR = $(shell pwd | sed -e 's/\/src.*//')
+SRCDIR  = $(HOMEDIR)/core
+LIBDIR  = $(HOMEDIR)/lib
+OBJDIR  = $(HOMEDIR)/obj
+BINDIR  = $(HOMEDIR)/bin
+MODDIR  = $(HOMEDIR)/mod
+
+# Compiler and archiver
+CC  = mpiicx
+F90 = mpiifx 
+LD  = mpiifx
+AR  = ar rcv
+RL  = ranlib
+
+# Compiler flags
+CFLAGS   = -no-multibyte-chars
+F90FLAGS = 
+INCFLAGS = $(HDF5_INC)
+LDFLAGS  = $(HDF5_LIB) -qopenmp 
+MODFLAGS = -module $(MODDIR)
+DBGFLAGS = -O0 -g -traceback
+OPTFLAGS = -O3 -traceback
+
+# HDF5 1.14.5 CLAIX 23 - Rocky 9
+HDF5_BASE = $(HDF5_DIR)
+HDF5_INC  = -I$(HDF5_BASE)/include
+HDF5_LIB  = -L$(HDF5_BASE)/lib \
+              -lhdf5hl_fortran \
+              -lhdf5_hl \
+              -lhdf5_fortran \
+              -lhdf5 \
+              -lz
+
+
+# Installation script
+INSTDIR = $(HOME)/bin
+INSTSCPT = cp $(BINDIR)/* $(INSTDIR)/.
