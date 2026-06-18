@@ -13,7 +13,7 @@ The architecture is based on TSRGAN with:
 - **Discriminator**: PatchGAN-style discriminator for adversarial training (ensures realistic small-scale features)
 - **Physics-Informed Losses**: Continuity constraint (div(u) = 0) for incompressible flows
 
-**Reference:** [Nista et al., arXiv:2412.14150](https://arxiv.org/abs/2412.14150)
+**Reference:** [Nista et al. (2023). "ZipGAN: Super-resolution-based generative adversarial network framework for data compression of direct numerical simulations". In International Conference on Emerging Technologies in Computational Science for Industry, Sustainability and Innovation (pp. 143-161). Cham: Springer Nature Switzerland.](https://link.springer.com/chapter/10.1007/978-3-031-95709-3_9)
 
 ## Project Structure
 ```
