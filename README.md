@@ -1,21 +1,26 @@
-# ZipGAN - GAN-based Data Compression for DNS Turbulence Data
+# ZipGAN - SR-GAN-based data compression framework for large-scale CFD datasets
 
 ## Overview
 
-ZipGAN is a deep learning framework for **compressing and decompressing** 3D Direct Numerical Simulation (DNS) datasets of turbulent flows. It uses a Super-Resolution GAN to reconstruct full-resolution DNS fields from compressed (filtered + downsampled) representations, achieving compression ratios of up to **512x** while preserving fine-scale turbulence features.
+ZipGAN is a super-resolution-based generative adversarial network (SR-GAN) for **compressing and decompressing** large-scale three-dimensional flow fields produced by CFD codes on structured (Cartesian) grids. An encoder filters and downsamples each DNS snapshot into a compact low-resolution field; the pretrained SR-GAN generator reconstructs the full-resolution field on demand, preserving small-scale turbulence structures and velocity-gradient statistics. A progressive transfer-learning scheme keeps training affordable across different compression ratios. The ZipGAN discriminator provides a built-in quality score that can evaluate decoded field fidelity even in the absence of the original high-fidelity data.
 
-**Key Concept:**
-- **Encoding (Compression)**: Filter and downsample original DNS → small compressed file
-- **Decoding (Decompression)**: ZipGAN reconstructs the full DNS from the compressed file
+Compression ratios of up to 64× have been validated on homogeneous isotropic turbulence (HIT) DNS datasets, with negligible degradation of velocity-gradient statistics and structural similarity relative to the original fields.
 
-The architecture is based on TSRGAN with:
-- **Generator (Decoder)**: Uses Residual-in-Residual Dense Blocks (RRDB) for reconstruction
-- **Discriminator**: PatchGAN-style discriminator for adversarial training (ensures realistic small-scale features)
-- **Physics-Informed Losses**: Continuity constraint (div(u) = 0) for incompressible flows
+**Method Summary:**
+- **Encoding (compression)**: each DNS snapshot is filtered with a box kernel and downsampled by a factor n ∈ {2, 4, 8, 16}, yielding a compressed field at compression ratios θ = n³ ∈ {8, 64, 512, 4096}.
+- **Decoding (decompression)**: the SR-GAN generator upsamples the encoded field back to full resolution. The generator loss combines pixel loss, velocity-gradient loss, continuity loss (divergence-free constraint), and a relativistic average adversarial loss.
+- **Transfer learning**: models are trained progressively from n = 2 upward, with each converged model initializing the next. This reduces training time by approximately 50% per doubling of n.
+- **Quality scoring**: the pretrained discriminator outputs a quality score Qs for any decoded field. High Qs values correlate with high SSIM and low NMSE of velocity gradients, enabling fidelity assessment without access to the original DNS.
 
-**Reference:** [Nista et al. (2023). "ZipGAN: Super-resolution-based generative adversarial network framework for data compression of direct numerical simulations". In International Conference on Emerging Technologies in Computational Science for Industry, Sustainability and Innovation (pp. 143-161). Cham: Springer Nature Switzerland.](https://link.springer.com/chapter/10.1007/978-3-031-95709-3_9)
+## Reference
 
-## Project Structure
+If you use ZipGAN in your work, please cite:
+
+[Nista, L., Schumann, C. D. K., Fröde, F., Gowely, M., Grenga, T., MacArt, J. F., Attili, A., & Pitsch, H. (2025). ZipGAN: Super-resolution-based generative adversarial network framework for data compression
+of direct numerical simulations. In M. Giacomini et al. (Eds.), Emerging Technologies in Computational Sciences for Industry, Sustainability and Innovation, Lecture Notes in Computational Science and Engineering, Vol. 146 (pp. 143–161). Springer Nature Switzerland.](https://doi.org/10.1007/978-3-031-95709-3_9)
+
+
+## Repository Structure
 ```
 zipgan/
 ├── config/
@@ -51,9 +56,9 @@ zipgan/
 
 ---
 
-## HPC Python Environment Setup (TensorFlow + Horovod)
+## Environment Setup (TensorFlow + Horovod)
 
-If you are running on an HPC cluster (e.g., RWTH), use the following steps to set up a Python environment with TensorFlow and Horovod:
+Tested on RWTH CLAIX-2023 with the modules listed below. Adapt module versions to your cluster.
 
 1. Load required modules:
    ```bash
@@ -102,7 +107,7 @@ If you are running on an HPC cluster (e.g., RWTH), use the following steps to se
    ```
    > **Note**: Set the path to match your loaded CUDA version. Do not use double slashes or trailing single quotes.
 
-5. Test your environment:
+5. Verify your installation:
    ```bash
    python -c "import tensorflow as tf; import horovod; import horovod.tensorflow as hvd; hvd.init(); print('TF:', tf.__version__, 'Horovod:', horovod.__version__)"
    ```
@@ -131,6 +136,8 @@ Edit `config/config.json` to configure:
   "pixel_loss_weight": 5.0
 }
 ```
+
+delta corresponds to the downsampling factor n; set delta = 2, 4, 8, 16 for compression ratios θ = 8, 64, 512, 4096 respectively. Set ``physics_active'': true to enable the continuity loss for incompressible flows.
 
 ## Usage
 
