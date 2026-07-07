@@ -61,9 +61,6 @@ export XLA_FLAGS=--xla_gpu_cuda_data_dir=/cvmfs/software.hpc.rwth.de/Linux/RH9/x
 ## Create logs directory  
 mkdir -p logs
 
-## Change to project directory
-cd /hpcwork/itv/Ludovico/HiWi/Mohamed/zipgan
-
 ## Run training with multiple GPUs
 mpirun -np $SLURM_NTASKS \
     -bind-to none \
