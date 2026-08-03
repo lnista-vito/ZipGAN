@@ -37,21 +37,33 @@ from .training import TsrganGeneratorTrainer, TsrganTrainer, get_loss_function
 def setup_horovod():
     """Initialize Horovod and configure GPUs."""
     hvd.init()
-    
+
+    # Pin each Horovod process to one GPU
+    gpus = tf.config.experimental.list_physical_devices('GPU')
+
+    local_rank = int(
+        os.environ.get(
+            "OMPI_COMM_WORLD_LOCAL_RANK",
+            os.environ.get("SLURM_LOCALID", hvd.local_rank())
+        )
+    )
+
+    tf.config.experimental.set_visible_devices(gpus[local_rank], 'GPU')
+    tf.config.experimental.set_memory_growth(gpus[local_rank], True)
+
+    print(
+        f"rank={hvd.rank()} hvd_local_rank={hvd.local_rank()} "
+        f"used_local_rank={local_rank} size={hvd.size()} "
+        f"visible_gpus={tf.config.experimental.list_physical_devices('GPU')}",
+        flush=True,
+    )
+
     if hvd.rank() == 0:
         print('------> HOROVOD LOADED')
         print(f"  size = {hvd.size()}")
         print(f"  global_rank = {hvd.rank()}")
         print(f"  local_rank = {hvd.local_rank()}")
         print(f"  Num GPUs Available: {len(tf.config.list_physical_devices('GPU'))}")
-
-    # Pin GPU to local rank
-    gpus = tf.config.experimental.list_physical_devices('GPU')
-    for gpu in gpus:
-        tf.config.experimental.set_memory_growth(gpu, True)
-    if gpus:
-        tf.config.experimental.set_visible_devices(gpus[hvd.local_rank()], 'GPU')
-
 
 def load_config(config_path):
     """Load configuration from JSON file."""

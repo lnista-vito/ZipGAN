@@ -44,6 +44,12 @@ from ..utils.transforms import normalize_ds
 from ..utils.gradients import tf_grad1, tf_grad2, tf_grad3
 
 
+def broadcast_variables_manually(variables, root_rank=0):
+    """Broadcast variables manually to avoid Horovod/Keras SymbolicTensor issue."""
+    for var in variables:
+        var.assign(hvd.broadcast(var, root_rank=root_rank))
+
+
 def get_loss_function(loss_type: str):
     """
     Get Keras loss function by name.
@@ -157,7 +163,7 @@ class Trainer:
 
             total_loss = self.train_step(lr, hr, batch == 0, normalization)
 
-            if step % evaluate_every == 0 and hvd.local_rank() == 0:
+            if step % evaluate_every == 0 and hvd.rank() == 0: 
                 psnr_value = self.evaluate_psnr(valid_dataset, normalization)
                 duration = time.perf_counter() - self.now
                 
@@ -226,9 +232,9 @@ class Trainer:
 
         # Broadcast variables on first batch (only for multi-GPU training)
         if first_batch and hvd.size() > 1:
-            hvd.broadcast_variables(self.checkpoint.model.trainable_variables, root_rank=0)
-            hvd.broadcast_variables(self.checkpoint.model.non_trainable_variables, root_rank=0)
-            hvd.broadcast_variables(self.checkpoint.optimizer.variables(), root_rank=0)
+            broadcast_variables_manually(self.checkpoint.model.trainable_variables, root_rank=0)
+            broadcast_variables_manually(self.checkpoint.model.non_trainable_variables, root_rank=0)
+            broadcast_variables_manually(self.checkpoint.optimizer.variables, root_rank=0)
 
         return total_loss
 
@@ -390,8 +396,16 @@ class TsrganTrainer:
             if self.physics_active:
                 results = self.train_step_physics(lr, hr, batch == 0, normalization)
                 total_loss_G, total_loss_D, pixel, pixel_gradient, ragan, continuity = results
+
+                if batch == 0 and hvd.size() > 1:
+                    broadcast_variables_manually(self.checkpoint.generator.trainable_variables, root_rank=0)
+                    broadcast_variables_manually(self.checkpoint.generator.non_trainable_variables, root_rank=0)
+                    broadcast_variables_manually(self.checkpoint.discriminator.trainable_variables, root_rank=0)
+                    broadcast_variables_manually(self.checkpoint.discriminator.non_trainable_variables, root_rank=0)
+                    broadcast_variables_manually(self.checkpoint.generator_optimizer.variables, root_rank=0)
+                    broadcast_variables_manually(self.checkpoint.discriminator_optimizer.variables, root_rank=0)
                 
-                if step % evaluate_every == 0 and hvd.local_rank() == 0:
+                if step % evaluate_every == 0 and hvd.rank() == 0:
                     duration = time.perf_counter() - self.now
                     print(f'{step}/{steps}, generator loss = {total_loss_G.numpy():.7f}, '
                           f'discriminator loss = {total_loss_D.numpy():.7f} ({duration:.3f}s)')
@@ -420,7 +434,15 @@ class TsrganTrainer:
                 results = self.train_step_standard(lr, hr, batch == 0, normalization)
                 total_loss_G, total_loss_D, pixel, pixel_gradient, ragan = results
 
-                if step % evaluate_every == 0 and hvd.local_rank() == 0:
+                if batch == 0 and hvd.size() > 1:
+                    broadcast_variables_manually(self.checkpoint.generator.trainable_variables, root_rank=0)
+                    broadcast_variables_manually(self.checkpoint.generator.non_trainable_variables, root_rank=0)
+                    broadcast_variables_manually(self.checkpoint.discriminator.trainable_variables, root_rank=0)
+                    broadcast_variables_manually(self.checkpoint.discriminator.non_trainable_variables, root_rank=0)
+                    broadcast_variables_manually(self.checkpoint.generator_optimizer.variables, root_rank=0)
+                    broadcast_variables_manually(self.checkpoint.discriminator_optimizer.variables, root_rank=0)
+
+                if step % evaluate_every == 0 and hvd.rank() == 0:
                     duration = time.perf_counter() - self.now
                     print(f'{step}/{steps}, generator loss = {total_loss_G.numpy():.7f}, '
                           f'discriminator loss = {total_loss_D.numpy():.7f} ({duration:.3f}s)')
@@ -498,14 +520,6 @@ class TsrganTrainer:
             zip(gradients_of_discriminator, self.checkpoint.discriminator.trainable_variables)
         )
 
-        if first_batch and hvd.size() > 1:
-            hvd.broadcast_variables(self.checkpoint.generator.trainable_variables, root_rank=0)
-            hvd.broadcast_variables(self.checkpoint.generator.non_trainable_variables, root_rank=0)
-            hvd.broadcast_variables(self.checkpoint.discriminator.trainable_variables, root_rank=0)
-            hvd.broadcast_variables(self.checkpoint.discriminator.non_trainable_variables, root_rank=0)
-            hvd.broadcast_variables(self.checkpoint.generator_optimizer.variables(), root_rank=0)
-            hvd.broadcast_variables(self.checkpoint.discriminator_optimizer.variables(), root_rank=0)
-
         return total_loss_G, total_loss_D, pixel, pixel_gradient, ragan, continuity
 
     def train_step_standard(self, lr, hr, first_batch, normalization):
@@ -557,14 +571,6 @@ class TsrganTrainer:
         self.checkpoint.discriminator_optimizer.apply_gradients(
             zip(gradients_of_discriminator, self.checkpoint.discriminator.trainable_variables)
         )
-
-        if first_batch and hvd.size() > 1:
-            hvd.broadcast_variables(self.checkpoint.generator.trainable_variables, root_rank=0)
-            hvd.broadcast_variables(self.checkpoint.generator.non_trainable_variables, root_rank=0)
-            hvd.broadcast_variables(self.checkpoint.discriminator.trainable_variables, root_rank=0)
-            hvd.broadcast_variables(self.checkpoint.discriminator.non_trainable_variables, root_rank=0)
-            hvd.broadcast_variables(self.checkpoint.generator_optimizer.variables(), root_rank=0)
-            hvd.broadcast_variables(self.checkpoint.discriminator_optimizer.variables(), root_rank=0)
 
         return total_loss_G, total_loss_D, pixel, pixel_gradient, ragan
 
