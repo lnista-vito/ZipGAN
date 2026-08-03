@@ -139,6 +139,12 @@ Edit `config/config.json` to configure:
 
 delta corresponds to the downsampling factor n; set delta = 2, 4, 8, 16 for compression ratios θ = 8, 64, 512, 4096 respectively. Set ``physics_active'': true to enable the continuity loss for incompressible flows.
 
+## Data Preprocessing
+
+This repository also contains helper scripts for preparing DNS/LES HDF5 data for ZipGAN training. They can be used to extract paired DNS/LES boxes from full flow-field snapshots and to combine the generated box files into larger stage files.
+
+More details are provided in [`ExampleData/README.md`](ExampleData/README.md).
+
 ## Usage
 
 ### Training
